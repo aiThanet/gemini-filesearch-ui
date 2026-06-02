@@ -6,8 +6,36 @@ import google.genai as genai
 from google.genai import types
 from typing import Optional, List, Dict, Any
 import os
+import mimetypes
 from pathlib import Path
 from app.logger import get_logger
+
+
+# Explicit MIME types for extensions that Python's mimetypes module
+# does not reliably resolve (e.g. .md), so the SDK does not have to guess.
+EXTENSION_MIME_TYPES = {
+    '.md': 'text/markdown',
+    '.txt': 'text/plain',
+    '.csv': 'text/csv',
+    '.json': 'application/json',
+    '.xml': 'text/xml',
+    '.html': 'text/html',
+    '.pdf': 'application/pdf',
+}
+
+
+def resolve_mime_type(file_path: str) -> Optional[str]:
+    """
+    Determine a file's MIME type from its extension.
+
+    Falls back to Python's mimetypes module, then to None so callers can
+    decide how to handle an unknown type.
+    """
+    ext = os.path.splitext(file_path)[1].lower()
+    if ext in EXTENSION_MIME_TYPES:
+        return EXTENSION_MIME_TYPES[ext]
+    guessed, _ = mimetypes.guess_type(file_path)
+    return guessed
 
 
 class GeminiClient:
@@ -208,6 +236,35 @@ class GeminiClient:
                 "documents": []
             }
 
+    def delete_document_in_store(self, document_name: str) -> Dict[str, Any]:
+        """
+        Delete a document from a FileSearchStore
+
+        Args:
+            document_name: Full resource name of the document
+                (e.g. fileSearchStores/store/documents/doc)
+
+        Returns:
+            Dict with success status
+        """
+        try:
+            self.logger.info(f"Deleting document: {document_name}")
+
+            self.client.file_search_stores.documents.delete(name=document_name, config={'force': True})
+
+            self.logger.info(f"Document deleted successfully: {document_name}")
+            return {
+                "success": True,
+                "document_name": document_name,
+                "message": f"Document {document_name} deleted successfully"
+            }
+        except Exception as e:
+            self.logger.error(f"Error deleting document {document_name}: {str(e)}", exc_info=True)
+            return {
+                "success": False,
+                "error": str(e)
+            }
+
     # ==================== File Management Methods ====================
 
     def upload_file(self, file_path: str) -> Dict[str, Any]:
@@ -231,10 +288,17 @@ class GeminiClient:
 
             self.logger.info(f"Uploading file: {file_path}")
 
+            # Resolve MIME type explicitly so the SDK does not fail to guess
+            # it (e.g. for .md files).
+            upload_config = {'display_name': os.path.basename(file_path)}
+            mime_type = resolve_mime_type(file_path)
+            if mime_type:
+                upload_config['mime_type'] = mime_type
+
             # Upload file using Files API - pass file path as string
             uploaded_file = self.client.files.upload(
                 file=file_path,
-                config={'display_name': os.path.basename(file_path)}
+                config=upload_config
             )
 
             self.logger.info(f"File uploaded successfully: {uploaded_file.name}")
@@ -320,11 +384,18 @@ class GeminiClient:
 
             self.logger.info(f"Uploading and importing file {file_path} to store {store_name}")
 
+            # Resolve MIME type explicitly so the SDK does not fail to guess
+            # it (e.g. for .md files).
+            upload_config = {'display_name': display_name or os.path.basename(file_path)}
+            mime_type = resolve_mime_type(file_path)
+            if mime_type:
+                upload_config['mime_type'] = mime_type
+
             # Upload and import in one step - pass file path as string
             operation = self.client.file_search_stores.upload_to_file_search_store(
                 file=file_path,
                 file_search_store_name=store_name,
-                config={'display_name': display_name or os.path.basename(file_path)}
+                config=upload_config
             )
 
             self.logger.info(f"File uploaded and imported successfully to store {store_name}")

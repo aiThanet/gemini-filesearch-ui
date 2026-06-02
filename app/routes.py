@@ -8,7 +8,7 @@ from app.gemini_client import GeminiClient
 bp = Blueprint('main', __name__)
 
 # 허용되는 파일 확장자
-ALLOWED_EXTENSIONS = {'pdf', 'txt', 'doc', 'docx', 'xlsx', 'xls', 'ppt', 'pptx', 'csv', 'json', 'xml', 'html'}
+ALLOWED_EXTENSIONS = {'pdf', 'txt', 'doc', 'docx', 'xlsx', 'xls', 'ppt', 'pptx', 'csv', 'json', 'xml', 'html', 'md'}
 
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
@@ -131,6 +131,29 @@ def get_store_documents(store_id):
 
     except Exception as e:
         logger.error(f'Store retrieval exception occurred - Store ID: {store_id} - IP: {client_ip} - Error: {str(e)}', exc_info=True)
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+@bp.route('/api/documents/<path:document_id>', methods=['DELETE'])
+def delete_document(document_id):
+    """FileSearchStore 문서 삭제"""
+    logger = get_logger()
+    client_ip = request.remote_addr
+
+    try:
+        logger.info(f'Document deletion request - Document ID: {document_id} - IP: {client_ip}')
+
+        gemini = GeminiClient(current_app.config['GEMINI_API_KEY'])
+        result = gemini.delete_document_in_store(document_id)
+
+        if result['success']:
+            logger.info(f'Document deletion successful - Document ID: {document_id} - IP: {client_ip}')
+            return jsonify(result), 200
+        else:
+            logger.error(f'Document deletion failed - Document ID: {document_id} - Error: {result.get("error")} - IP: {client_ip}')
+            return jsonify(result), 400
+
+    except Exception as e:
+        logger.error(f'Document deletion exception occurred - Document ID: {document_id} - IP: {client_ip} - Error: {str(e)}', exc_info=True)
         return jsonify({'success': False, 'error': str(e)}), 500
 
 @bp.route('/api/stores/<path:store_id>', methods=['DELETE'])

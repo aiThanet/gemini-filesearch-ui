@@ -1095,6 +1095,63 @@ body {
     width: fit-content;
 }
 
+.doc-item-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.doc-delete-btn {
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 15px;
+    line-height: 1;
+    padding: 2px 4px;
+    border-radius: 4px;
+    flex-shrink: 0;
+    opacity: 0.7;
+    transition: opacity 0.15s, background-color 0.15s;
+}
+
+.doc-delete-btn:hover {
+    opacity: 1;
+    background-color: var(--bg-tertiary);
+}
+
+.doc-delete-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+}
+
+.doc-delete-btn.is-loading {
+    opacity: 1;
+}
+
+.spinner-sm {
+    width: 14px;
+    height: 14px;
+    border-width: 2px;
+    display: inline-block;
+    vertical-align: middle;
+}
+
+.doc-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    margin-top: 4px;
+    color: var(--text-secondary);
+    font-size: 12px;
+    word-break: break-word;
+}
+
+.doc-meta strong {
+    color: var(--text-primary);
+    font-weight: 600;
+}
+
 .empty-message {
     color: var(--text-secondary);
     text-align: center;

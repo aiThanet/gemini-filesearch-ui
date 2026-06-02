@@ -915,21 +915,39 @@ async function showStoreDocuments(storeName, displayName) {
                 fileCountElement.textContent = `${documentCount}`;
             }
 
-            const documentListHtml = documents.length > 0
-                ? `
+            const documentListHtml =
+                documents.length > 0
+                    ? `
                     <div class="store-documents">
                         <h4>Stored Documents (${documentCount})</h4>
                         <ul class="document-list">
-                            ${documents.map(doc => `
+                            ${documents
+                                .map(doc => {
+                                    const docName = doc.document_name || '';
+                                    const docId = docName.split('/').pop() || 'Unknown';
+                                    const displayLabel = (doc.display_name || 'Untitled').replace(/'/g, "\\'");
+                                    return `
                                 <li class="document-item">
-                                    <span class="doc-name">${doc.display_name || 'Untitled'}</span>
+                                    <div class="doc-item-header">
+                                        <span class="doc-name" title="${doc.display_name || ''}">${doc.display_name || 'Untitled'}</span>
+                                        <button class="doc-delete-btn" title="Delete document"
+                                            onclick="deleteStoreDocument(event, '${docName}', '${displayLabel}', '${storeName}', '${displayName.replace(/'/g, "\\'")}')">🗑️</button>
+                                    </div>
                                     <span class="doc-type">${doc.mime_type || 'Unknown'}</span>
+                                    <div class="doc-meta">
+                                        <span><strong>ID:</strong> ${docId}</span>
+                                        <span><strong>Size:</strong> ${formatBytes(doc.size_bytes)}</span>
+                                        <span><strong>Created:</strong> ${formatDateTime(doc.create_time)}</span>
+                                        <span><strong>Updated:</strong> ${formatDateTime(doc.update_time)}</span>
+                                    </div>
                                 </li>
-                            `).join('')}
+                                `;
+                                })
+                                .join('')}
                         </ul>
                     </div>
                 `
-                : '<p class="empty-message">No stored documents</p>';
+                    : '<p class="empty-message">No stored documents</p>';
 
             storesContainer.innerHTML = `
                 <div class="store-detail-view">
@@ -948,9 +966,73 @@ async function showStoreDocuments(storeName, displayName) {
     }
 }
 
+async function deleteStoreDocument(event, documentName, docLabel, storeName, storeDisplayName) {
+    if (!confirm(`Delete document "${docLabel}"?`)) {
+        return;
+    }
+
+    // Show loading state on the clicked button and disable further clicks
+    const btn = event && event.currentTarget;
+    if (btn) {
+        btn.disabled = true;
+        btn.classList.add('is-loading');
+        btn.dataset.originalHtml = btn.innerHTML;
+        btn.innerHTML = '<span class="spinner spinner-sm"></span>';
+        // Disable sibling delete buttons to avoid concurrent deletes
+        document.querySelectorAll('.doc-delete-btn').forEach(b => {
+            b.disabled = true;
+        });
+    }
+
+    try {
+        const response = await fetch(`/api/documents/${encodeURIComponent(documentName)}`, {
+            method: 'DELETE'
+        });
+
+        const data = await response.json();
+
+        if (data.success) {
+            showToast(`${docLabel} deleted successfully`, 'success');
+            // Refresh the document list for this store (re-renders buttons)
+            showStoreDocuments(storeName, storeDisplayName);
+        } else {
+            throw new Error(data.error);
+        }
+    } catch (error) {
+        showToast(`Delete failed: ${error.message}`, 'error');
+        // Restore the buttons only on failure (success re-renders the list)
+        if (btn) {
+            btn.disabled = false;
+            btn.classList.remove('is-loading');
+            if (btn.dataset.originalHtml !== undefined) {
+                btn.innerHTML = btn.dataset.originalHtml;
+            }
+        }
+        document.querySelectorAll('.doc-delete-btn').forEach(b => {
+            b.disabled = false;
+        });
+    }
+}
+
 // ============================================================================
 // Utilities
 // ============================================================================
+function formatBytes(bytes) {
+    if (bytes === null || bytes === undefined || bytes === '') return 'Unknown';
+    const num = Number(bytes);
+    if (isNaN(num) || num <= 0) return '0 B';
+    const units = ['B', 'KB', 'MB', 'GB'];
+    const i = Math.min(Math.floor(Math.log(num) / Math.log(1024)), units.length - 1);
+    return `${(num / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 2)} ${units[i]}`;
+}
+
+function formatDateTime(value) {
+    if (!value) return 'Unknown';
+    const date = new Date(value);
+    if (isNaN(date.getTime())) return 'Unknown';
+    return date.toLocaleString('en-US');
+}
+
 function showToast(message, type = 'info') {
     toast.textContent = message;
     toast.className = `toast show ${type}`;
